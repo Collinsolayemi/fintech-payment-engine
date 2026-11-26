@@ -3,8 +3,9 @@ import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 
 export const metadata: Metadata = {
-  title: "Fintech Core Payment Engine",
-  description: "Double-Entry Ledger, P2P Transfers, Payouts & Reconciliation Dashboard",
+  title: "FintechCore — Enterprise Double-Entry Ledger & Payment Engine",
+  description:
+    "Institutional-grade Double-Entry Ledger, Multi-Currency Wallets, FX Swap, Virtual Cards, Payouts & Reconciliation Dashboard",
 };
 
 export default function RootLayout({
@@ -13,11 +14,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
-      <body className="min-h-screen bg-slate-950 text-slate-100 antialiased selection:bg-blue-600 selection:text-white">
+    <html lang="en" className="dark">
+      <body className="min-h-screen bg-[#04070f] text-slate-100 font-sans antialiased selection:bg-blue-500/30 selection:text-blue-100">
         <AuthProvider>{children}</AuthProvider>
       </body>
     </html>
   );
 }
-

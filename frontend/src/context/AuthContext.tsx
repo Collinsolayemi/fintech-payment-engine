@@ -1,14 +1,16 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { api, isDemoModeActive, resetDemoStore } from "@/lib/api";
 import { AuthResponse, UserProfile } from "@/types";
 
 interface AuthContextType {
   user: UserProfile | null;
   token: string | null;
   isLoading: boolean;
+  isDemoMode: boolean;
   login: (email: string, password: string) => Promise<void>;
+  loginDemo: (role: "user" | "admin") => Promise<void>;
   register: (firstName: string, lastName: string, email: string, password: string) => Promise<void>;
   logout: () => void;
   refreshProfile: () => Promise<void>;
@@ -20,9 +22,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isDemoMode, setIsDemoMode] = useState(false);
 
   useEffect(() => {
     const savedToken = localStorage.getItem("accessToken");
+    setIsDemoMode(isDemoModeActive());
     if (savedToken) {
       setToken(savedToken);
       fetchProfile();
@@ -35,6 +39,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const res = await api.get<UserProfile>("/users/me");
       setUser(res.data);
+      setIsDemoMode(isDemoModeActive());
     } catch {
       logout();
     } finally {
@@ -43,6 +48,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const login = async (email: string, password: string) => {
+    localStorage.removeItem("demoMode");
     const res = await api.post<AuthResponse>("/auth/login", { email, password });
     localStorage.setItem("accessToken", res.data.accessToken);
     localStorage.setItem("refreshToken", res.data.refreshToken);
@@ -50,7 +56,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await fetchProfile();
   };
 
+  const loginDemo = async (role: "user" | "admin") => {
+    resetDemoStore(role);
+    setIsDemoMode(true);
+    setToken(`demo-jwt-${role}`);
+    await fetchProfile();
+  };
+
   const register = async (firstName: string, lastName: string, email: string, password: string) => {
+    localStorage.removeItem("demoMode");
     const res = await api.post<AuthResponse>("/auth/register", {
       firstName,
       lastName,
@@ -66,6 +80,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = () => {
     localStorage.removeItem("accessToken");
     localStorage.removeItem("refreshToken");
+    localStorage.removeItem("demoMode");
+    localStorage.removeItem("demoRole");
+    setIsDemoMode(false);
     setUser(null);
     setToken(null);
   };
@@ -76,7 +93,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         token,
         isLoading,
+        isDemoMode,
         login,
+        loginDemo,
         register,
         logout,
         refreshProfile: fetchProfile,
@@ -94,4 +113,3 @@ export function useAuth() {
   }
   return context;
 }
-
