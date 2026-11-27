@@ -5,33 +5,46 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { Navbar } from "@/components/Navbar";
 import { api } from "@/lib/api";
+import {
+  AiDisputeDraftResult,
+  AiInvestigationResult,
+  runAiDiscrepancyInvestigation,
+  runAiDisputeDraft,
+} from "@/lib/aiAgent";
 import { KycApplication, ReconciliationRun, UserProfile } from "@/types";
-import { 
-  ShieldAlert, 
-  Play, 
-  CheckCircle2, 
-  XCircle, 
-  Search, 
-  RefreshCw, 
+import {
+  ShieldAlert,
+  Play,
+  CheckCircle2,
+  XCircle,
+  Search,
+  RefreshCw,
   AlertTriangle,
   Scale,
   Users,
   FileCheck2,
   Activity,
   ArrowRight,
-  Database
+  Database,
+  Sparkles,
+  Bot,
+  FileText,
 } from "lucide-react";
 
 export default function AdminPage() {
   const { user, isLoading } = useAuth();
   const router = useRouter();
 
-  const [activeTab, setActiveTab] = useState<"reconciliation" | "kyc" | "users">("reconciliation");
+  const [activeTab, setActiveTab] = useState<"reconciliation" | "ai-ops" | "kyc" | "users">("reconciliation");
   const [runs, setRuns] = useState<ReconciliationRun[]>([]);
   const [pendingKyc, setPendingKyc] = useState<KycApplication[]>([]);
   const [usersList, setUsersList] = useState<UserProfile[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [loadingAction, setLoadingAction] = useState(false);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiInvestigations, setAiInvestigations] = useState<AiInvestigationResult[]>([]);
+  const [aiDisputes, setAiDisputes] = useState<AiDisputeDraftResult[]>([]);
+  const [resolvedRefs, setResolvedRefs] = useState<Record<string, "APPROVED" | "REJECTED">>({});
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   useEffect(() => {
@@ -99,6 +112,58 @@ export default function AdminPage() {
     } catch (e) {
       console.error(e);
     }
+  };
+
+  const handleRunAiOpsSweep = async () => {
+    setAiLoading(true);
+    setMessage(null);
+    try {
+      const [inv1, inv2, disp1] = await Promise.all([
+        runAiDiscrepancyInvestigation({
+          reference: "TXN-2026-9941A",
+          provider: "STRIPE",
+          discrepancy_type: "MISSING_LEDGER_ENTRY",
+          expected_amount: 75.0,
+          actual_amount: 0.0,
+          currency: "USD",
+        }),
+        runAiDiscrepancyInvestigation({
+          reference: "TXN-2026-9921C",
+          provider: "PAYSTACK",
+          discrepancy_type: "AMOUNT_MISMATCH",
+          expected_amount: 1000.0,
+          actual_amount: 970.7,
+          currency: "USD",
+        }),
+        runAiDisputeDraft({
+          dispute_id: "dp_1Qx9941A",
+          transaction_reference: "TXN-2026-9938B",
+          provider: "STRIPE",
+          reason_code: "fraudulent",
+          amount: 2450.0,
+          currency: "USD",
+          customer_email: "john.doe@fintech.com",
+        }),
+      ]);
+      setAiInvestigations([inv1, inv2]);
+      setAiDisputes([disp1]);
+      setMessage({
+        type: "success",
+        text: "AI Ops sweep completed: 2 discrepancies diagnosed and 1 dispute rebuttal drafted.",
+      });
+    } catch {
+      setMessage({ type: "error", text: "AI Ops sweep failed." });
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const handleHitlDecision = (key: string, decision: "APPROVED" | "REJECTED") => {
+    setResolvedRefs((prev) => ({ ...prev, [key]: decision }));
+    setMessage({
+      type: decision === "APPROVED" ? "success" : "error",
+      text: `Action for ${key} marked as ${decision.toLowerCase()} in HITL queue.`,
+    });
   };
 
   if (isLoading || !user || user.role !== "ROLE_ADMIN") return null;
@@ -215,6 +280,17 @@ export default function AdminPage() {
           >
             <Database className="w-3.5 h-3.5" />
             Reconciliation Logs
+          </button>
+          <button
+            onClick={() => setActiveTab("ai-ops")}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+              activeTab === "ai-ops"
+                ? "bg-blue-600 text-white shadow-md shadow-blue-600/30"
+                : "text-slate-400 hover:text-white"
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            AI Resolution Queue ({aiInvestigations.length + aiDisputes.length})
           </button>
           <button
             onClick={() => setActiveTab("kyc")}
@@ -410,6 +486,148 @@ export default function AdminPage() {
                 </tbody>
               </table>
             </div>
+          </div>
+        )}
+
+        {/* Tab 4: AI Resolution Queue (HITL) */}
+        {activeTab === "ai-ops" && (
+          <div className="space-y-6">
+            <div className="glass-panel rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Bot className="w-5 h-5 text-blue-400" />
+                  <h2 className="text-lg font-bold text-white">Autonomous AI Ops &amp; HITL Queue</h2>
+                </div>
+                <p className="text-xs text-slate-400 mt-1">
+                  Connected to Python Reconciliation &amp; Dispute Agent (localhost:8090) with guardrail enforcement
+                </p>
+              </div>
+              <button
+                onClick={handleRunAiOpsSweep}
+                disabled={aiLoading}
+                className="px-4 py-2.5 rounded-xl font-bold text-xs bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-lg shadow-blue-600/25 flex items-center gap-2 disabled:opacity-50"
+              >
+                <Sparkles className={`w-3.5 h-3.5 ${aiLoading ? "animate-spin" : ""}`} />
+                <span>{aiLoading ? "Running AI Sweep..." : "Run AI Investigation Sweep"}</span>
+              </button>
+            </div>
+
+            {aiInvestigations.length === 0 && aiDisputes.length === 0 ? (
+              <div className="glass-panel rounded-3xl p-12 text-center text-slate-400 text-xs">
+                Click <span className="text-white font-semibold">Run AI Investigation Sweep</span> to analyze sample ledger discrepancies and chargeback disputes.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {aiInvestigations.map((inv) => {
+                  const decision = resolvedRefs[inv.reference];
+                  return (
+                    <div key={inv.reference} className="glass-panel rounded-3xl p-6 space-y-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <div className="text-xs font-mono text-blue-400">{inv.reference}</div>
+                          <div className="text-sm font-bold text-white mt-0.5">{inv.recommended_action}</div>
+                        </div>
+                        <span className="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
+                          {(inv.confidence * 100).toFixed(0)}% Confidence
+                        </span>
+                      </div>
+
+                      <p className="text-xs text-slate-300 leading-relaxed">{inv.root_cause}</p>
+
+                      <div className="p-3 rounded-2xl bg-[#04070f] border border-white/[0.06] space-y-1.5">
+                        <div className="text-[10px] font-mono uppercase text-slate-400">Audit Trail ({inv.engine_mode})</div>
+                        {inv.audit_trail.map((step, i) => (
+                          <div key={i} className="text-[11px] font-mono text-slate-300">
+                            <span className="text-cyan-400">{step.tool_name}</span> → {step.observation_summary}
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="flex items-center justify-between pt-2 border-t border-white/[0.06]">
+                        <span className={`text-[11px] font-mono ${inv.guardrail.auto_executable ? "text-emerald-400" : "text-amber-400"}`}>
+                          {inv.guardrail.auto_executable ? "Auto-Executable (<= $100)" : "Requires Admin Approval"}
+                        </span>
+
+                        {decision ? (
+                          <span className={`text-xs font-bold font-mono ${decision === "APPROVED" ? "text-emerald-400" : "text-rose-400"}`}>
+                            {decision}
+                          </span>
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={() => handleHitlDecision(inv.reference, "REJECTED")}
+                              className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-rose-500/30 text-rose-300 hover:bg-rose-500/10"
+                            >
+                              Reject
+                            </button>
+                            <button
+                              onClick={() => handleHitlDecision(inv.reference, "APPROVED")}
+                              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white"
+                            >
+                              Approve &amp; Execute
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {aiDisputes.map((disp) => {
+                  const decision = resolvedRefs[disp.dispute_id];
+                  return (
+                    <div key={disp.dispute_id} className="glass-panel rounded-3xl p-6 space-y-4 lg:col-span-2">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-2.5">
+                          <FileText className="w-5 h-5 text-indigo-400" />
+                          <div>
+                            <div className="text-xs font-mono text-indigo-300">
+                              Dispute {disp.dispute_id} • {disp.transaction_reference}
+                            </div>
+                            <div className="text-sm font-bold text-white">
+                              Recommended Stance: {disp.recommended_stance}
+                            </div>
+                          </div>
+                        </div>
+                        <span className="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold bg-indigo-500/15 text-indigo-300 border border-indigo-500/25">
+                          {(disp.confidence * 100).toFixed(0)}% Confidence
+                        </span>
+                      </div>
+
+                      <pre className="p-4 rounded-2xl bg-[#04070f] border border-white/[0.06] text-xs font-mono text-slate-300 whitespace-pre-wrap">
+                        {disp.rebuttal_letter}
+                      </pre>
+
+                      <div className="flex items-center justify-between pt-2 border-t border-white/[0.06]">
+                        <span className="text-[11px] font-mono text-amber-400">
+                          HITL Mandatory before Card-Network Submission
+                        </span>
+                        {decision ? (
+                          <span className={`text-xs font-bold font-mono ${decision === "APPROVED" ? "text-emerald-400" : "text-rose-400"}`}>
+                            {decision}
+                          </span>
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={() => handleHitlDecision(disp.dispute_id, "REJECTED")}
+                              className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-rose-500/30 text-rose-300 hover:bg-rose-500/10"
+                            >
+                              Dismiss
+                            </button>
+                            <button
+                              onClick={() => handleHitlDecision(disp.dispute_id, "APPROVED")}
+                              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white"
+                            >
+                              Approve &amp; Submit Rebuttal
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
       </main>
