@@ -19,6 +19,7 @@ import {
   CalendarClock,
   Receipt,
   Sparkles,
+  PiggyBank,
 } from "lucide-react";
 import { useState } from "react";
 
@@ -40,6 +41,7 @@ export function Navbar() {
     { href: "/payouts", label: "Payouts", icon: Landmark },
     { href: "/recurring", label: "Standing Orders", icon: CalendarClock },
     { href: "/requests", label: "Requests", icon: Receipt },
+    { href: "/vaults", label: "Vaults", icon: PiggyBank },
     { href: "/kyc", label: "KYC Center", icon: FileCheck2 },
     ...(isAdmin ? [{ href: "/admin", label: "Admin & Ledger", icon: ShieldAlert }] : []),
   ];

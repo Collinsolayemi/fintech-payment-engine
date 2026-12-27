@@ -266,3 +266,22 @@ export interface PaymentRequest {
   updatedAt: string;
 }
 
+export type VaultStatus = "ACTIVE" | "LOCKED" | "COMPLETED" | "CLOSED";
+
+export interface SavingsVault {
+  id: string;
+  sourceAccountId: string;
+  sourceAccountNumber: string;
+  vaultAccountId: string;
+  vaultAccountNumber: string;
+  name: string;
+  currency: string;
+  targetAmount: number;
+  currentBalance: number;
+  progressPercent: number;
+  targetDate: string | null;
+  status: VaultStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
